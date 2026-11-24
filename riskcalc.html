@@ -1,0 +1,354 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}</style><link rel="manifest" href="riskcalc.webmanifest"><link rel="apple-touch-icon" href="riskcalc-192.png"><meta name="theme-color" content="#0C0F14"></head><body>
+<title>riskcalc — sizing por riesgo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#F2F4F7; --surface:#FFFFFF; --line:#D8DEE7; --text:#1A212C; --muted:#5C6675;
+    --accent:#A66B1F; --accent-soft:#F3E7D3;
+    --long:#1F8A5D; --short:#C43440; --warn-bg:#FBEFE3; --warn-text:#8A5518;
+    --mono:ui-monospace,"JetBrains Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0C0F14; --surface:#151A22; --line:#262E3B; --text:#EAEFF6; --muted:#97A1B2;
+      --accent:#E0A458; --accent-soft:#2A2115;
+      --long:#4CC38A; --short:#E5646C; --warn-bg:#2A2115; --warn-text:#E0A458;
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#F2F4F7; --surface:#FFFFFF; --line:#D8DEE7; --text:#1A212C; --muted:#5C6675;
+    --accent:#A66B1F; --accent-soft:#F3E7D3;
+    --long:#1F8A5D; --short:#C43440; --warn-bg:#FBEFE3; --warn-text:#8A5518;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0C0F14; --surface:#151A22; --line:#262E3B; --text:#EAEFF6; --muted:#97A1B2;
+    --accent:#E0A458; --accent-soft:#2A2115;
+    --long:#4CC38A; --short:#E5646C; --warn-bg:#2A2115; --warn-text:#E0A458;
+  }
+  *{box-sizing:border-box}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--sans);
+    margin:0; padding:1rem 1rem 3rem; line-height:1.45;
+  }
+  main{max-width:26rem; margin:0 auto; display:flex; flex-direction:column; gap:1rem}
+  header h1{
+    font-family:var(--mono); font-size:1.15rem; margin:0; letter-spacing:.02em;
+  }
+  header h1 span{color:var(--accent)}
+  header p{margin:.15rem 0 0; color:var(--muted); font-size:.8rem}
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-radius:.5rem;
+    padding:.9rem; display:flex; flex-direction:column; gap:.75rem;
+  }
+  label{display:flex; flex-direction:column; gap:.25rem; font-size:.7rem;
+    text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+  input[type="text"]{
+    font-family:var(--mono); font-size:1.05rem; padding:.55rem .6rem;
+    border:1px solid var(--line); border-radius:.35rem;
+    background:var(--bg); color:var(--text); width:100%;
+    font-variant-numeric:tabular-nums;
+  }
+  input[type="text"]:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:transparent}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:.6rem}
+  .seg{display:flex; border:1px solid var(--line); border-radius:.35rem; overflow:hidden}
+  .seg button{
+    flex:1; border:0; background:transparent; color:var(--muted);
+    font-family:var(--mono); font-size:.9rem; padding:.55rem 0; cursor:pointer;
+  }
+  .seg button + button{border-left:1px solid var(--line)}
+  .seg button:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+  .seg button[aria-pressed="true"]{background:var(--accent-soft); color:var(--text); font-weight:700}
+  #segSide button[data-v="LONG"][aria-pressed="true"]{color:var(--long)}
+  #segSide button[data-v="SHORT"][aria-pressed="true"]{color:var(--short)}
+  .field-group{display:flex; flex-direction:column; gap:.6rem}
+  .stop label{color:var(--short)}
+  .errors{display:flex; flex-direction:column; gap:.35rem; font-size:.85rem; color:var(--short); margin:0; padding:0; list-style:none}
+  .risk-line{
+    display:flex; justify-content:space-between; align-items:baseline; gap:.5rem;
+    border-bottom:1px dashed var(--line); padding-bottom:.6rem;
+  }
+  .risk-line .lbl{font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+  .risk-line .val{font-family:var(--mono); font-size:1.35rem; font-weight:700; color:var(--accent);
+    font-variant-numeric:tabular-nums}
+  .layer{border:1px solid var(--line); border-radius:.4rem; padding:.6rem .7rem;
+    display:flex; flex-direction:column; gap:.45rem}
+  .layer-head{display:flex; justify-content:space-between; align-items:baseline; font-family:var(--mono)}
+  .layer-head .n{font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+  .layer-head .price{font-size:1rem; font-weight:700; font-variant-numeric:tabular-nums}
+  .qty{font-family:var(--mono); font-size:1.2rem; font-weight:700; color:var(--accent);
+    font-variant-numeric:tabular-nums}
+  .qty small{font-size:.7rem; font-weight:400; color:var(--muted); margin-left:.25rem}
+  .mini{display:grid; grid-template-columns:1fr 1fr 1fr; gap:.4rem}
+  .mini div{display:flex; flex-direction:column; gap:.1rem}
+  .mini .k{font-size:.62rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)}
+  .mini .v{font-family:var(--mono); font-size:.85rem; font-variant-numeric:tabular-nums}
+  .totals{display:flex; flex-direction:column; gap:.3rem}
+  .trow{display:flex; justify-content:space-between; gap:.5rem; font-size:.85rem}
+  .trow .k{color:var(--muted)}
+  .trow .v{font-family:var(--mono); font-variant-numeric:tabular-nums}
+  .trow.loss .k{color:var(--text); font-weight:600}
+  .trow.loss .v{color:var(--short); font-weight:700}
+  .trow.liq .v{color:var(--accent); font-weight:700}
+  .trow.liq.bad .k,.trow.liq.bad .v{color:var(--short)}
+  .note{color:var(--muted); font-size:.72rem; margin:-.3rem 0 0}
+  .warn{background:var(--warn-bg); color:var(--warn-text); border-radius:.35rem;
+    padding:.5rem .6rem; font-size:.8rem}
+  footer{color:var(--muted); font-size:.7rem; text-align:center; font-family:var(--mono)}
+  .card-top{display:flex; justify-content:flex-end; gap:.4rem; margin-bottom:-.35rem}
+  #btnReset,#btnAll{
+    border:1px solid var(--line); background:transparent; color:var(--muted);
+    font-family:var(--mono); font-size:.7rem; text-transform:uppercase; letter-spacing:.08em;
+    padding:.3rem .6rem; border-radius:.35rem; cursor:pointer;
+  }
+  #btnReset:hover,#btnAll:hover{color:var(--short); border-color:var(--short)}
+  #btnReset:focus-visible,#btnAll:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+</style>
+
+<main>
+  <header>
+    <h1>risk<span>calc</span></h1>
+    <p>Reparte el riesgo en partes iguales entre 1–4 entradas con un solo stop. La pérdida al stop nunca supera tu % elegido.</p>
+  </header>
+
+  <section class="card" id="form">
+    <div class="card-top">
+      <button type="button" id="btnReset" title="Borra capital, entradas y stop; conserva riesgo, apalancamiento y comisiones">⟲ nuevo trade</button>
+      <button type="button" id="btnAll" title="Borra todo menos mantenimiento y comisión de liquidación">⟲ reiniciar</button>
+    </div>
+    <div class="grid2">
+      <label>Capital (USDT)<input type="text" inputmode="decimal" id="capital" placeholder="380"></label>
+      <label>Riesgo (%)<input type="text" inputmode="decimal" id="risk" placeholder="1"></label>
+    </div>
+    <div class="grid2">
+      <label>Apalancamiento<input type="text" inputmode="decimal" id="lev" placeholder="10"></label>
+      <label>Activo (opcional)<input type="text" id="symbol" placeholder="BTCUSDT" autocapitalize="characters"></label>
+    </div>
+    <div class="grid2">
+      <label>Mantenimiento (%)<input type="text" inputmode="decimal" id="mmr" placeholder="0.19"></label>
+      <label>Comisión liquidación (%)<input type="text" inputmode="decimal" id="liqfee" placeholder="0.06"></label>
+    </div>
+    <p class="note">Para el precio de liquidación (margen aislado). 0.19 + 0.06 reproducen la liquidación de LBank en BTC (19-nov). En otro activo, compara una vez con la que muestra LBank y ajusta el mantenimiento.</p>
+    <label>Tipo de operación
+      <div class="seg" id="segSide" role="group" aria-label="Tipo de operación">
+        <button type="button" data-v="LONG">LONG</button>
+        <button type="button" data-v="SHORT">SHORT</button>
+      </div>
+    </label>
+    <label>Entradas
+      <div class="seg" id="segN" role="group" aria-label="Número de entradas">
+        <button type="button" data-v="1">1</button>
+        <button type="button" data-v="2">2</button>
+        <button type="button" data-v="3">3</button>
+        <button type="button" data-v="4">4</button>
+      </div>
+    </label>
+    <div class="field-group" id="entries"></div>
+    <div class="stop">
+      <label>Stop loss (común)<input type="text" inputmode="decimal" id="stop" placeholder="6300"></label>
+    </div>
+  </section>
+
+  <section class="card" id="out" hidden></section>
+
+  <footer>riesgo por capa = riesgo total ÷ nº de entradas · cantidad = riesgo capa ÷ distancia al stop · liquidación: margen aislado, sin margen extra</footer>
+</main>
+
+<script>
+(function(){
+  var LS_KEY = "riskcalc-v1";
+  function defaults(){ return {side:"SHORT", n:3, capital:"", risk:"", lev:"", symbol:"", stop:"", mmr:"0.19", fee:"0.06", entries:["","","",""]}; }
+  var state = defaults();
+
+  try{
+    var saved = JSON.parse(localStorage.getItem(LS_KEY));
+    if(saved && typeof saved === "object") Object.assign(state, saved);
+  }catch(e){}
+
+  var $ = function(id){ return document.getElementById(id); };
+  var entriesBox = $("entries"), out = $("out");
+
+  function fmt(x, d){ return x.toLocaleString("es-PE",{minimumFractionDigits:d, maximumFractionDigits:d}); }
+  function num(raw){
+    if(raw === "") return NaN;
+    return parseFloat(raw.replace(",", "."));
+  }
+  function baseAsset(sym){
+    sym = sym.trim().toUpperCase();
+    if(!sym) return "uds";
+    return sym.endsWith("USDT") ? sym.slice(0,-4) : sym;
+  }
+  function esc(s){ return s.replace(/[&<>"]/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
+
+  function renderSeg(id, val){
+    var btns = $(id).querySelectorAll("button");
+    for(var i=0;i<btns.length;i++)
+      btns[i].setAttribute("aria-pressed", String(btns[i].dataset.v) === String(val) ? "true" : "false");
+  }
+
+  function renderEntries(){
+    entriesBox.innerHTML = "";
+    for(var i=0;i<state.n;i++){
+      var lab = document.createElement("label");
+      lab.innerHTML = (state.n===1 ? "Precio de entrada" : "Precio de entrada "+(i+1));
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.inputMode = "decimal"; inp.dataset.idx = i;
+      inp.value = state.entries[i] || "";
+      inp.placeholder = ["6000","5800","5500","5300"][i];
+      lab.appendChild(inp);
+      entriesBox.appendChild(lab);
+    }
+  }
+
+  function validate(capital, risk, lev, entries, stop){
+    var errs = [];
+    if(!(capital > 0)) errs.push("El capital debe ser mayor que cero.");
+    if(!(risk > 0)) errs.push("El riesgo debe ser mayor que cero.");
+    if(!(lev > 0)) errs.push("El apalancamiento debe ser mayor que cero.");
+    if(!(stop > 0)) errs.push("El stop loss debe ser mayor que cero.");
+    entries.forEach(function(e,i){
+      var n = state.n===1 ? "" : " "+(i+1);
+      if(!(e > 0)){ errs.push("La entrada"+n+" debe ser mayor que cero."); return; }
+      if(e === stop) errs.push("La entrada"+n+" no puede ser igual al stop loss.");
+      else if(state.side==="LONG" && stop >= e) errs.push("En LONG, el stop debe estar por debajo de la entrada"+n+".");
+      else if(state.side==="SHORT" && stop <= e) errs.push("En SHORT, el stop debe estar por encima de la entrada"+n+".");
+    });
+    if(new Set(entries).size !== entries.length) errs.push("Las entradas no deben repetirse.");
+    return errs;
+  }
+
+  function compute(){
+    var capital = num(state.capital), risk = num(state.risk), lev = num(state.lev), stop = num(state.stop);
+    var entries = state.entries.slice(0, state.n).map(num);
+    var touched = state.capital!=="" || state.risk!=="" || state.stop!=="" ||
+                  entries.some(function(e){ return !isNaN(e); });
+    if(!touched){ out.hidden = true; return; }
+
+    var errs = validate(capital, risk, lev, entries, stop);
+    var mmr = num(state.mmr), lfee = num(state.fee);
+    if(!(mmr >= 0)) errs.push("El mantenimiento debe ser 0 o más.");
+    if(!(lfee >= 0)) errs.push("La comisión de liquidación debe ser 0 o más.");
+    if(mmr + lfee >= 100) errs.push("Mantenimiento + comisión deben sumar menos de 100%.");
+    if(errs.length){
+      out.hidden = false;
+      out.innerHTML = '<ul class="errors">' + errs.map(function(e){ return "<li>"+e+"</li>"; }).join("") + "</ul>";
+      return;
+    }
+
+    var asset = baseAsset(state.symbol);
+    var riskUsd = capital * risk / 100;
+    var perLayer = riskUsd / state.n;
+    var totQty = 0, totVal = 0, qtys = [];
+    var layersHtml = entries.map(function(e, i){
+      var dist = Math.abs(e - stop);
+      var qty = perLayer / dist;
+      qtys[i] = qty;
+      var val = qty * e;
+      totQty += qty; totVal += val;
+      return '<div class="layer">'
+        + '<div class="layer-head"><span class="n">Capa '+(i+1)+' · dist. '+fmt(dist,2)+'</span>'
+        + '<span class="price">'+fmt(e,2)+'</span></div>'
+        + '<div class="qty">'+qty.toFixed(8)+'<small>'+esc(asset)+'</small></div>'
+        + '<div class="mini">'
+        + '<div><span class="k">Valor</span><span class="v">'+fmt(val,2)+'</span></div>'
+        + '<div><span class="k">Margen</span><span class="v">'+fmt(val/lev,2)+'</span></div>'
+        + '<div><span class="k">Riesgo</span><span class="v">'+fmt(perLayer,2)+'</span></div>'
+        + '</div></div>';
+    }).join("");
+
+    var avg = totVal / totQty;
+    var warns = [];
+
+    // Liquidación en margen aislado (fórmula de LBank, margen = valor ÷ apalancamiento):
+    // liq = (dir·V − V/apal) ÷ [Q·(dir − comisión − mantenimiento)]
+    // Se acumula en orden de llenado: primero la entrada más lejana al stop.
+    var dir = state.side === "LONG" ? 1 : -1, mm = mmr/100, lf = lfee/100;
+    var order = entries.map(function(_, i){ return i; })
+      .sort(function(a, b){ return Math.abs(entries[b]-stop) - Math.abs(entries[a]-stop); });
+    var cq = 0, cv = 0, liqRows = "", liqBad = false;
+    order.forEach(function(i, k){
+      cq += qtys[i]; cv += qtys[i] * entries[i];
+      var lq = (dir*cv - cv/lev) / (cq * (dir - lf - mm));
+      var bad = lq > 0 && (dir === 1 ? lq >= stop : lq <= stop);
+      if(bad) liqBad = true;
+      var label = state.n === 1 ? "Precio de liquidación"
+        : k === 0 ? "Liquidación · solo "+fmt(entries[i],2)
+        : k === state.n-1 ? "Liquidación · todas llenas"
+        : "Liquidación · + "+fmt(entries[i],2);
+      liqRows += '<div class="trow liq'+(bad?' bad':'')+'"><span class="k">'+label+'</span><span class="v">'
+        + (lq > 0 ? fmt(lq,2) : 'no se liquida') + '</span></div>';
+    });
+    if(liqBad) warns.push("Te liquidan antes de llegar al stop (filas en rojo). Baja el apalancamiento o añade margen.");
+    if(risk > 2) warns.push("El riesgo elegido es mayor a 2%.");
+    if(totVal/lev > capital) warns.push("El margen necesario supera el capital disponible.");
+
+    out.hidden = false;
+    out.innerHTML =
+      '<div class="risk-line"><span class="lbl">Riesgo máximo · '+state.side+'</span>'
+      + '<span class="val">'+fmt(riskUsd,2)+' USDT</span></div>'
+      + layersHtml
+      + '<div class="totals">'
+      + (state.n>1 ? '<div class="trow"><span class="k">Entrada promedio (todas llenas)</span><span class="v">'+fmt(avg,2)+'</span></div>' : '')
+      + '<div class="trow"><span class="k">Cantidad total</span><span class="v">'+totQty.toFixed(8)+' '+esc(asset)+'</span></div>'
+      + '<div class="trow"><span class="k">Valor total de posición</span><span class="v">'+fmt(totVal,2)+' USDT</span></div>'
+      + '<div class="trow"><span class="k">Margen total ('+fmt(lev,0)+'x)</span><span class="v">'+fmt(totVal/lev,2)+' USDT</span></div>'
+      + liqRows
+      + '<div class="trow loss"><span class="k">Pérdida al stop ('+state.n+(state.n===1?' capa':' capas')+')</span><span class="v">−'+fmt(riskUsd,2)+' USDT</span></div>'
+      + '</div>'
+      + warns.map(function(w){ return '<div class="warn">⚠ '+w+'</div>'; }).join("");
+  }
+
+  function refresh(){ renderSeg("segSide", state.side); renderSeg("segN", state.n); compute(); save(); }
+
+  $("segSide").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if(!b) return;
+    state.side = b.dataset.v; refresh();
+  });
+  $("segN").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if(!b) return;
+    state.n = parseInt(b.dataset.v, 10); renderEntries(); refresh();
+  });
+  ["capital","risk","lev","symbol","stop","mmr","liqfee"].forEach(function(id){
+    var key = {capital:"capital", risk:"risk", lev:"lev", symbol:"symbol", stop:"stop", mmr:"mmr", liqfee:"fee"}[id];
+    $(id).addEventListener("input", function(){ state[key] = this.value; compute(); save(); });
+  });
+  entriesBox.addEventListener("input", function(ev){
+    var i = ev.target.dataset.idx;
+    if(i === undefined) return;
+    state.entries[i] = ev.target.value; compute(); save();
+  });
+
+  function syncInputs(){
+    $("capital").value = state.capital; $("risk").value = state.risk;
+    $("lev").value = state.lev; $("symbol").value = state.symbol; $("stop").value = state.stop;
+    $("mmr").value = state.mmr; $("liqfee").value = state.fee;
+  }
+
+  $("btnReset").addEventListener("click", function(){
+    // Nuevo trade: el capital cambia tras cada trade (gane o pierda), así que se vacía
+    // junto con entradas y stop. Riesgo, apalancamiento y comisiones se conservan.
+    state.capital = ""; state.stop = ""; state.entries = ["","","",""];
+    syncInputs(); renderEntries(); refresh();
+    $("capital").focus();
+  });
+
+  $("btnAll").addEventListener("click", function(){
+    // Reiniciar: todo a cero salvo mantenimiento y comisión de liquidación (calibrados por activo).
+    var mmr = state.mmr, fee = state.fee;
+    state = defaults(); state.mmr = mmr; state.fee = fee;
+    syncInputs(); renderEntries(); refresh();
+    $("capital").focus();
+  });
+
+  syncInputs(); renderEntries(); refresh();
+})();
+</script>
+<script>
+// Instalable en el celular: solo se activa en una web https (GitHub Pages); al abrir el archivo local no hace nada.
+if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("riskcalc-sw.js").catch(function(){});
+</script>
+
+</body></html>
