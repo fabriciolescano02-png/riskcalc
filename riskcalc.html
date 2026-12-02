@@ -108,7 +108,7 @@
 <main>
   <header>
     <h1>risk<span>calc</span></h1>
-    <p>Reparte el riesgo en partes iguales entre 1–4 entradas con un solo stop. La pérdida al stop nunca supera tu % elegido.</p>
+    <p>Reparte el riesgo en partes iguales entre 1–4 entradas con un solo stop. Elige tu riesgo en USDT o porcentaje. La pérdida estimada al stop no incluye comisiones de operación ni deslizamiento.</p>
   </header>
 
   <section class="card" id="form">
@@ -116,10 +116,12 @@
       <button type="button" id="btnReset" title="Borra capital, entradas y stop; conserva riesgo, apalancamiento y comisiones">⟲ nuevo trade</button>
       <button type="button" id="btnAll" title="Borra todo menos mantenimiento y comisión de liquidación">⟲ reiniciar</button>
     </div>
+    <label>Capital (USDT)<input type="text" inputmode="decimal" id="capital" placeholder="380"></label>
     <div class="grid2">
-      <label>Capital (USDT)<input type="text" inputmode="decimal" id="capital" placeholder="380"></label>
-      <label>Riesgo (%)<input type="text" inputmode="decimal" id="risk" placeholder="1"></label>
+      <label>Riesgo (USDT)<input type="text" inputmode="decimal" id="riskUsd" placeholder="3.80" aria-describedby="riskHint"></label>
+      <label>Riesgo (%)<input type="text" inputmode="decimal" id="risk" placeholder="1" aria-describedby="riskHint"></label>
     </div>
+    <p class="note" id="riskHint">Edita cualquiera; el otro se calcula con tu capital.</p>
     <div class="grid2">
       <label>Apalancamiento<input type="text" inputmode="decimal" id="lev" placeholder="10"></label>
       <label>Activo (opcional)<input type="text" id="symbol" placeholder="BTCUSDT" autocapitalize="characters"></label>
@@ -157,7 +159,7 @@
 <script>
 (function(){
   var LS_KEY = "riskcalc-v1";
-  function defaults(){ return {side:"SHORT", n:3, capital:"", risk:"", lev:"", symbol:"", stop:"", mmr:"0.19", fee:"0.06", entries:["","","",""]}; }
+  function defaults(){ return {side:"SHORT", n:3, capital:"", risk:"", riskUsd:"", riskMode:"percent", lev:"", symbol:"", stop:"", mmr:"0.19", fee:"0.06", entries:["","","",""]}; }
   var state = defaults();
 
   try{
@@ -183,6 +185,27 @@
 
   function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
 
+  // Solo el último campo editado es la fuente: nunca recalcular desde el valor mostrado redondeado.
+  function riskValues(){
+    var capital = num(state.capital);
+    var usdMode = state.riskMode === "usd";
+    var source = num(usdMode ? state.riskUsd : state.risk);
+    return {
+      usd: usdMode ? source : (capital > 0 ? capital * source / 100 : NaN),
+      percent: usdMode ? (capital > 0 ? source / capital * 100 : NaN) : source
+    };
+  }
+  function syncRisk(){
+    var values = riskValues();
+    var usdMode = state.riskMode === "usd";
+    var value = usdMode ? values.percent : values.usd;
+    var key = usdMode ? "risk" : "riskUsd";
+    state[key] = Number.isFinite(value) ? String(Number(value.toPrecision(12))) : "";
+    $(key).value = state[key];
+    $("riskHint").textContent = "Edita cualquiera; el otro se calcula. Al cambiar el capital se conserva "
+      + (usdMode ? "el monto en USDT." : "el porcentaje.");
+  }
+
   function renderSeg(id, val){
     var btns = $(id).querySelectorAll("button");
     for(var i=0;i<btns.length;i++)
@@ -205,8 +228,8 @@
 
   function validate(capital, risk, lev, entries, stop){
     var errs = [];
-    if(!(capital > 0)) errs.push("El capital debe ser mayor que cero.");
-    if(!(risk > 0)) errs.push("El riesgo debe ser mayor que cero.");
+    if(!(Number.isFinite(capital) && capital > 0)) errs.push("El capital debe ser mayor que cero.");
+    if(!(Number.isFinite(risk) && risk > 0)) errs.push("El riesgo debe ser mayor que cero.");
     if(!(lev > 0)) errs.push("El apalancamiento debe ser mayor que cero.");
     if(!(stop > 0)) errs.push("El stop loss debe ser mayor que cero.");
     entries.forEach(function(e,i){
@@ -221,9 +244,11 @@
   }
 
   function compute(){
-    var capital = num(state.capital), risk = num(state.risk), lev = num(state.lev), stop = num(state.stop);
+    syncRisk();
+    var values = riskValues();
+    var capital = num(state.capital), risk = values.percent, lev = num(state.lev), stop = num(state.stop);
     var entries = state.entries.slice(0, state.n).map(num);
-    var touched = state.capital!=="" || state.risk!=="" || state.stop!=="" ||
+    var touched = state.capital!=="" || state.risk!=="" || state.riskUsd!=="" || state.stop!=="" ||
                   entries.some(function(e){ return !isNaN(e); });
     if(!touched){ out.hidden = true; return; }
 
@@ -239,7 +264,7 @@
     }
 
     var asset = baseAsset(state.symbol);
-    var riskUsd = capital * risk / 100;
+    var riskUsd = values.usd;
     var perLayer = riskUsd / state.n;
     var totQty = 0, totVal = 0, qtys = [];
     var layersHtml = entries.map(function(e, i){
@@ -311,9 +336,13 @@
     var b = ev.target.closest("button"); if(!b) return;
     state.n = parseInt(b.dataset.v, 10); renderEntries(); refresh();
   });
-  ["capital","risk","lev","symbol","stop","mmr","liqfee"].forEach(function(id){
-    var key = {capital:"capital", risk:"risk", lev:"lev", symbol:"symbol", stop:"stop", mmr:"mmr", liqfee:"fee"}[id];
-    $(id).addEventListener("input", function(){ state[key] = this.value; compute(); save(); });
+  ["capital","risk","riskUsd","lev","symbol","stop","mmr","liqfee"].forEach(function(id){
+    var key = {capital:"capital", risk:"risk", riskUsd:"riskUsd", lev:"lev", symbol:"symbol", stop:"stop", mmr:"mmr", liqfee:"fee"}[id];
+    $(id).addEventListener("input", function(){
+      state[key] = this.value;
+      if(id === "risk" || id === "riskUsd") state.riskMode = id === "riskUsd" ? "usd" : "percent";
+      compute(); save();
+    });
   });
   entriesBox.addEventListener("input", function(ev){
     var i = ev.target.dataset.idx;
@@ -322,14 +351,14 @@
   });
 
   function syncInputs(){
-    $("capital").value = state.capital; $("risk").value = state.risk;
+    $("capital").value = state.capital; $("risk").value = state.risk; $("riskUsd").value = state.riskUsd;
     $("lev").value = state.lev; $("symbol").value = state.symbol; $("stop").value = state.stop;
     $("mmr").value = state.mmr; $("liqfee").value = state.fee;
   }
 
   $("btnReset").addEventListener("click", function(){
     // Nuevo trade: el capital cambia tras cada trade (gane o pierda), así que se vacía
-    // junto con entradas y stop. Riesgo, apalancamiento y comisiones se conservan.
+    // junto con entradas y stop. Se conserva el riesgo elegido (USDT o %), apalancamiento y comisiones.
     state.capital = ""; state.stop = ""; state.entries = ["","","",""];
     syncInputs(); renderEntries(); refresh();
     $("capital").focus();
